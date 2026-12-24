@@ -1,0 +1,233 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Private user profile, identity recovery metadata, and encrypted vault preferences isolated per authenticated UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 254 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "birthDate": { "type": "string", "maxLength": 16 },
+        "photoDataUrl": { "type": "string", "maxLength": 160000 },
+        "securityQuestions": { "type": "array" },
+        "identityRecoveryBundle": {
+          "type": "object",
+          "description": "Argon2id + AES-256-GCM identity recovery wrap containing salt, ciphertext, iv, nameHash, dobHash, phoneHash, answerHashes, kdfMemory, kdfIterations, and kdfParallelism."
+        },
+        "language": { "type": "string", "enum": ["en", "id", "ru", "zh", "ar"] },
+        "theme": { "type": "string", "enum": ["light", "dark"] },
+        "autoLockMinutes": { "type": "integer" },
+        "clipboardClearSeconds": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "fullName",
+        "email",
+        "phone",
+        "birthDate",
+        "photoDataUrl",
+        "securityQuestions",
+        "identityRecoveryBundle",
+        "language",
+        "theme",
+        "autoLockMinutes",
+        "clipboardClearSeconds",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserSecurity": {
+      "title": "UserSecurity",
+      "description": "Zero-knowledge Argon2id and AES-256-GCM key wrapping metadata for unlocking the encrypted vault.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "kdfAlgorithm": { "type": "string", "enum": ["argon2id"] },
+        "kdfSalt": { "type": "string", "minLength": 8, "maxLength": 256 },
+        "kdfMemory": { "type": "integer" },
+        "kdfIterations": { "type": "integer" },
+        "kdfParallelism": { "type": "integer" },
+        "wrappedDekCiphertext": { "type": "string", "minLength": 16, "maxLength": 1024 },
+        "wrappedDekIv": { "type": "string", "minLength": 8, "maxLength": 256 },
+        "recoveryWrappedDekCiphertext": { "type": "string", "minLength": 16, "maxLength": 1024 },
+        "recoveryWrappedDekIv": { "type": "string", "minLength": 8, "maxLength": 256 },
+        "recoveryKeyHint": { "type": "string", "maxLength": 64 },
+        "recoveryKeyHash": { "type": "string", "minLength": 16, "maxLength": 256 },
+        "pinEnabled": { "type": "boolean" },
+        "pinSalt": { "type": "string", "maxLength": 256 },
+        "pinFailedAttempts": { "type": "integer" },
+        "pinLockedUntil": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "kdfAlgorithm",
+        "kdfSalt",
+        "kdfMemory",
+        "kdfIterations",
+        "kdfParallelism",
+        "wrappedDekCiphertext",
+        "wrappedDekIv",
+        "recoveryWrappedDekCiphertext",
+        "recoveryWrappedDekIv",
+        "recoveryKeyHint",
+        "recoveryKeyHash",
+        "pinEnabled",
+        "pinSalt",
+        "pinFailedAttempts",
+        "pinLockedUntil",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "VaultCategory": {
+      "title": "VaultCategory",
+      "description": "Custom and system vault categories owned by a single user.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "icon": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "isSystem": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "uid", "name", "icon", "isSystem", "createdAt", "updatedAt"]
+    },
+    "VaultItem": {
+      "title": "VaultItem",
+      "description": "Zero-knowledge encrypted credential record. Plaintext secrets stay exclusively inside encryptedPayload.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "accountName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "accountType": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "websiteUrl": { "type": "string", "maxLength": 500 },
+        "favorite": { "type": "boolean" },
+        "folder": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "tags": { "type": "array" },
+        "logoDataUrl": { "type": "string", "maxLength": 120000 },
+        "encryptedPayload": { "type": "string", "minLength": 16, "maxLength": 120000 },
+        "iv": { "type": "string", "minLength": 8, "maxLength": 256 },
+        "strengthCategory": {
+          "type": "string",
+          "enum": ["very_weak", "weak", "medium", "strong", "very_strong"]
+        },
+        "strengthScore": { "type": "integer" },
+        "passwordFingerprint": { "type": "string", "maxLength": 256 },
+        "passwordChangedAt": { "type": "integer" },
+        "lastUsedAt": { "type": "integer" },
+        "deletedAt": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "uid",
+        "accountName",
+        "category",
+        "accountType",
+        "websiteUrl",
+        "favorite",
+        "folder",
+        "tags",
+        "logoDataUrl",
+        "encryptedPayload",
+        "iv",
+        "strengthCategory",
+        "strengthScore",
+        "passwordFingerprint",
+        "passwordChangedAt",
+        "lastUsedAt",
+        "deletedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SecurityReport": {
+      "title": "SecurityReport",
+      "description": "Historical vault health snapshot containing aggregate non-secret counts.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "overallScore": { "type": "integer" },
+        "totalCount": { "type": "integer" },
+        "weakCount": { "type": "integer" },
+        "reusedCount": { "type": "integer" },
+        "agedCount": { "type": "integer" },
+        "createdAtMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "uid",
+        "overallScore",
+        "totalCount",
+        "weakCount",
+        "reusedCount",
+        "agedCount",
+        "createdAtMs",
+        "createdAt"
+      ]
+    },
+    "EmailRegistry": {
+      "title": "EmailRegistry",
+      "description": "Zero-PII SHA-256 hash existence marker for verifying whether an email address is registered before password reset without storing plaintext emails or UIDs.",
+      "type": "object",
+      "properties": {
+        "registered": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["registered", "createdAt"]
+    },
+    "DeletedEmail": {
+      "title": "DeletedEmail",
+      "description": "Permanent zero-PII SHA-256 hash blocklist entry preventing deleted emails from re-registering or resetting passwords across devices.",
+      "type": "object",
+      "properties": {
+        "deleted": { "type": "boolean" },
+        "deletedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["deleted", "deletedAt"]
+    }
+  },
+  "firestore": {
+    "/emailRegistry/{emailHash}": {
+      "schema": { "$ref": "#/entities/EmailRegistry" },
+      "description": "Non-enumerable point-lookup existence marker keyed by sha256('pp_email_v1:' + lowerEmail)."
+    },
+    "/deletedEmails/{emailHash}": {
+      "schema": { "$ref": "#/entities/DeletedEmail" },
+      "description": "Permanent non-enumerable point-lookup blocklist keyed by sha256('pp_email_v1:' + lowerEmail)."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Owner-isolated profile, preferences, and identity recovery metadata."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserSecurity" },
+      "description": "Owner-isolated zero-knowledge cryptographic key wrapping record (docId = 'security')."
+    },
+    "/users/{userId}/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/VaultCategory" },
+      "description": "User's custom and default vault categories."
+    },
+    "/users/{userId}/vaultItems/{itemId}": {
+      "schema": { "$ref": "#/entities/VaultItem" },
+      "description": "User's AES-256-GCM encrypted vault credentials."
+    },
+    "/users/{userId}/securityReports/{reportId}": {
+      "schema": { "$ref": "#/entities/SecurityReport" },
+      "description": "User's historical security audit snapshots."
+    }
+  }
+}

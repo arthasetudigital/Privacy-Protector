@@ -1,0 +1,435 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Reusable Hardened Primitives ----
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    function isListOwner(userId) {
+      return isSignedIn()
+        && request.auth.uid == userId
+        && resource.data.uid == request.auth.uid;
+    }
+
+    function hasParentUser(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId))
+        || existsAfter(/databases/$(database)/documents/users/$(userId));
+    }
+
+    function isValidBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidStringList(val, maxItems) {
+      return val is list
+        && val.size() <= maxItems
+        && (val.size() == 0 || (val[0] is string && val[0].size() <= 40));
+    }
+
+    function isValidQuestionsList(val) {
+      return val is list
+        && val.size() == 3
+        && val[0] is string && val[0].size() >= 3 && val[0].size() <= 200
+        && val[1] is string && val[1].size() >= 3 && val[1].size() <= 200
+        && val[2] is string && val[2].size() >= 3 && val[2].size() <= 200;
+    }
+
+    function isValidIdentityBundle(bundle) {
+      return bundle is map
+        && bundle.keys().hasAll([
+          'salt', 'nameHash', 'dobHash', 'phoneHash', 'answerHashes', 'ciphertext', 'iv',
+          'kdfMemory', 'kdfIterations', 'kdfParallelism'
+        ])
+        && bundle.keys().hasOnly([
+          'salt', 'nameHash', 'dobHash', 'phoneHash', 'answerHashes', 'ciphertext', 'iv',
+          'kdfMemory', 'kdfIterations', 'kdfParallelism'
+        ])
+        && isValidBoundedString(bundle.salt, 8, 256)
+        && isValidBoundedString(bundle.nameHash, 16, 256)
+        && isValidBoundedString(bundle.dobHash, 16, 256)
+        && isValidBoundedString(bundle.phoneHash, 16, 256)
+        && bundle.answerHashes is list
+        && bundle.answerHashes.size() == 3
+        && bundle.answerHashes[0] is string && bundle.answerHashes[0].size() <= 256
+        && bundle.answerHashes[1] is string && bundle.answerHashes[1].size() <= 256
+        && bundle.answerHashes[2] is string && bundle.answerHashes[2].size() <= 256
+        && isValidBoundedString(bundle.ciphertext, 16, 1024)
+        && isValidBoundedString(bundle.iv, 8, 256)
+        && bundle.kdfMemory is int && bundle.kdfMemory >= 1024 && bundle.kdfMemory <= 1048576
+        && bundle.kdfIterations is int && bundle.kdfIterations >= 1 && bundle.kdfIterations <= 20
+        && bundle.kdfParallelism is int && bundle.kdfParallelism >= 1 && bundle.kdfParallelism <= 8;
+    }
+
+    // ---- Validation Blueprints (Anti-Update-Gap) ----
+    function isValidUserAccount(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'fullName', 'email', 'phone', 'birthDate', 'photoDataUrl',
+          'securityQuestions', 'identityRecoveryBundle', 'language', 'theme',
+          'autoLockMinutes', 'clipboardClearSeconds', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'fullName', 'email', 'phone', 'birthDate', 'photoDataUrl',
+          'securityQuestions', 'identityRecoveryBundle', 'language', 'theme',
+          'autoLockMinutes', 'clipboardClearSeconds', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && isValidBoundedString(data.fullName, 1, 120)
+        && isValidBoundedString(data.email, 3, 254)
+        && isValidBoundedString(data.phone, 0, 32)
+        && isValidBoundedString(data.birthDate, 0, 16)
+        && isValidBoundedString(data.photoDataUrl, 0, 160000)
+        && isValidQuestionsList(data.securityQuestions)
+        && isValidIdentityBundle(data.identityRecoveryBundle)
+        && data.language in ['en', 'id', 'ru', 'zh', 'ar']
+        && data.theme in ['light', 'dark']
+        && data.autoLockMinutes is int && data.autoLockMinutes >= 1 && data.autoLockMinutes <= 120
+        && data.clipboardClearSeconds is int && data.clipboardClearSeconds >= 5 && data.clipboardClearSeconds <= 300
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserSecurity(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'kdfAlgorithm', 'kdfSalt', 'kdfMemory', 'kdfIterations', 'kdfParallelism',
+          'wrappedDekCiphertext', 'wrappedDekIv', 'recoveryWrappedDekCiphertext',
+          'recoveryWrappedDekIv', 'recoveryKeyHint', 'recoveryKeyHash',
+          'pinEnabled', 'pinSalt', 'pinFailedAttempts', 'pinLockedUntil',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'kdfAlgorithm', 'kdfSalt', 'kdfMemory', 'kdfIterations', 'kdfParallelism',
+          'wrappedDekCiphertext', 'wrappedDekIv', 'recoveryWrappedDekCiphertext',
+          'recoveryWrappedDekIv', 'recoveryKeyHint', 'recoveryKeyHash',
+          'pinEnabled', 'pinSalt', 'pinFailedAttempts', 'pinLockedUntil',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && data.kdfAlgorithm == 'argon2id'
+        && isValidBoundedString(data.kdfSalt, 8, 256)
+        && data.kdfMemory is int && data.kdfMemory >= 1024 && data.kdfMemory <= 1048576
+        && data.kdfIterations is int && data.kdfIterations >= 1 && data.kdfIterations <= 20
+        && data.kdfParallelism is int && data.kdfParallelism >= 1 && data.kdfParallelism <= 8
+        && isValidBoundedString(data.wrappedDekCiphertext, 16, 1024)
+        && isValidBoundedString(data.wrappedDekIv, 8, 256)
+        && isValidBoundedString(data.recoveryWrappedDekCiphertext, 16, 1024)
+        && isValidBoundedString(data.recoveryWrappedDekIv, 8, 256)
+        && isValidBoundedString(data.recoveryKeyHint, 0, 64)
+        && isValidBoundedString(data.recoveryKeyHash, 16, 256)
+        && data.pinEnabled is bool
+        && isValidBoundedString(data.pinSalt, 0, 256)
+        && data.pinFailedAttempts is int && data.pinFailedAttempts >= 0 && data.pinFailedAttempts <= 20
+        && data.pinLockedUntil is int && data.pinLockedUntil >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVaultCategory(data, userId, categoryId) {
+      return data.keys().hasAll(['id', 'uid', 'name', 'icon', 'isSystem', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'uid', 'name', 'icon', 'isSystem', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.id == categoryId
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && isValidBoundedString(data.name, 1, 60)
+        && isValidBoundedString(data.icon, 1, 40)
+        && data.isSystem is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVaultItem(data, userId, itemId) {
+      return data.keys().hasAll([
+          'id', 'uid', 'accountName', 'category', 'accountType', 'websiteUrl',
+          'favorite', 'folder', 'tags', 'logoDataUrl', 'encryptedPayload', 'iv',
+          'strengthCategory', 'strengthScore', 'passwordFingerprint',
+          'passwordChangedAt', 'lastUsedAt', 'deletedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'uid', 'accountName', 'category', 'accountType', 'websiteUrl',
+          'favorite', 'folder', 'tags', 'logoDataUrl', 'encryptedPayload', 'iv',
+          'strengthCategory', 'strengthScore', 'passwordFingerprint',
+          'passwordChangedAt', 'lastUsedAt', 'deletedAt', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == itemId
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && isValidBoundedString(data.accountName, 1, 120)
+        && isValidBoundedString(data.category, 1, 60)
+        && isValidBoundedString(data.accountType, 1, 60)
+        && isValidBoundedString(data.websiteUrl, 0, 500)
+        && data.favorite is bool
+        && isValidBoundedString(data.folder, 1, 60)
+        && isValidStringList(data.tags, 10)
+        && isValidBoundedString(data.logoDataUrl, 0, 120000)
+        && isValidBoundedString(data.encryptedPayload, 16, 120000)
+        && isValidBoundedString(data.iv, 8, 256)
+        && data.strengthCategory in ['very_weak', 'weak', 'medium', 'strong', 'very_strong']
+        && data.strengthScore is int && data.strengthScore >= 0 && data.strengthScore <= 100
+        && isValidBoundedString(data.passwordFingerprint, 0, 256)
+        && data.passwordChangedAt is int && data.passwordChangedAt >= 0
+        && data.lastUsedAt is int && data.lastUsedAt >= 0
+        && data.deletedAt is int && data.deletedAt >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSecurityReport(data, userId, reportId) {
+      return data.keys().hasAll([
+          'id', 'uid', 'overallScore', 'totalCount', 'weakCount',
+          'reusedCount', 'agedCount', 'createdAtMs', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'uid', 'overallScore', 'totalCount', 'weakCount',
+          'reusedCount', 'agedCount', 'createdAtMs', 'createdAt'
+        ])
+        && isValidId(data.id)
+        && data.id == reportId
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && data.overallScore is int && data.overallScore >= 0 && data.overallScore <= 100
+        && data.totalCount is int && data.totalCount >= 0 && data.totalCount <= 100000
+        && data.weakCount is int && data.weakCount >= 0 && data.weakCount <= 100000
+        && data.reusedCount is int && data.reusedCount >= 0 && data.reusedCount <= 100000
+        && data.agedCount is int && data.agedCount >= 0 && data.agedCount <= 100000
+        && data.createdAtMs is int && data.createdAtMs >= 0
+        && data.createdAt is timestamp;
+    }
+
+    function isValidEmailRegistryId(emailHash) {
+      return emailHash is string
+        && emailHash.size() == 64
+        && emailHash.matches('^[a-f0-9]{64}$');
+    }
+
+    function isValidEmailRegistry(data) {
+      return data.keys().hasAll(['registered', 'createdAt'])
+        && data.keys().hasOnly(['registered', 'createdAt'])
+        && data.registered == true
+        && data.createdAt is timestamp;
+    }
+
+    function isValidDeletedEmail(data) {
+      return data.keys().hasAll(['deleted', 'deletedAt'])
+        && data.keys().hasOnly(['deleted', 'deletedAt'])
+        && data.deleted == true
+        && data.deletedAt is timestamp;
+    }
+
+    function matchesAuthEmailHash(emailHash) {
+      return isSignedIn()
+        && request.auth.token.email is string
+        && request.auth.token.email.size() >= 3
+        && hashing.sha256(('pp_email_v1:' + request.auth.token.email.trim().lower()).toUtf8()).toHexString().lower() == emailHash;
+    }
+
+    function isLegacyDeletedEmailHash(emailHash) {
+      return emailHash in [
+        'd5f5cf463900c457bc5ef42bd978b62dc2c7a88f142c2dcb93002d563b0b76cd'
+      ];
+    }
+
+    function isEmailHashDeleted(emailHash) {
+      return isLegacyDeletedEmailHash(emailHash)
+        || exists(/databases/$(database)/documents/deletedEmails/$(emailHash));
+    }
+
+    function isAuthEmailDeleted() {
+      return isSignedIn()
+        && request.auth.token.email is string
+        && request.auth.token.email.size() >= 3
+        && isEmailHashDeleted(hashing.sha256(('pp_email_v1:' + request.auth.token.email.trim().lower()).toUtf8()).toHexString().lower());
+    }
+
+    // ---- Collection Rules ----
+    // Permanent zero-PII SHA-256 hash blocklist preventing deleted emails from re-registering or resetting passwords.
+    match /deletedEmails/{emailHash} {
+      allow get: if isValidEmailRegistryId(emailHash);
+      allow list: if false;
+      allow create: if isValidEmailRegistryId(emailHash)
+        && isValidDeletedEmail(incoming())
+        && incoming().deletedAt == request.time
+        && matchesAuthEmailHash(emailHash);
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // Zero-PII SHA-256 hash marker used strictly for point-lookup existence checks on password reset.
+    // Listing is permanently disabled; writes/deletes must match the caller's Firebase Auth email token.
+    match /emailRegistry/{emailHash} {
+      allow get: if isValidEmailRegistryId(emailHash);
+      allow list: if false;
+      allow create: if isValidEmailRegistryId(emailHash)
+        && isValidEmailRegistry(incoming())
+        && incoming().createdAt == request.time
+        && matchesAuthEmailHash(emailHash)
+        && !isEmailHashDeleted(emailHash);
+      allow update: if false;
+      allow delete: if isValidEmailRegistryId(emailHash)
+        && matchesAuthEmailHash(emailHash);
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId)
+        && isValidUserAccount(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && !isAuthEmailDeleted();
+      allow update: if isOwner(userId)
+        && isValidUserAccount(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Update profile & preferences
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'fullName', 'email', 'phone', 'birthDate', 'photoDataUrl',
+            'language', 'theme', 'autoLockMinutes', 'clipboardClearSeconds', 'updatedAt'
+          ])
+          // Action: Sync identity recovery & security questions
+          || incoming().diff(existing()).affectedKeys().hasOnly([
+            'fullName', 'birthDate', 'phone', 'securityQuestions',
+            'identityRecoveryBundle', 'updatedAt'
+          ])
+        );
+      allow delete: if isOwner(userId);
+
+      // Private Zero-Knowledge Crypto Key Wrapping
+      match /private/{docId} {
+        allow get: if isOwner(userId) && docId == 'security';
+        allow list: if false;
+        allow create: if isOwner(userId)
+          && docId == 'security'
+          && isValidUserSecurity(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasParentUser(userId);
+        allow update: if isOwner(userId)
+          && docId == 'security'
+          && isValidUserSecurity(incoming(), userId)
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            // Action: Rotate master password wrap
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'kdfSalt', 'kdfMemory', 'kdfIterations', 'kdfParallelism',
+              'wrappedDekCiphertext', 'wrappedDekIv', 'pinFailedAttempts', 'pinLockedUntil', 'updatedAt'
+            ])
+            // Action: Update PIN state & attempts
+            || incoming().diff(existing()).affectedKeys().hasOnly([
+              'pinEnabled', 'pinSalt', 'pinFailedAttempts', 'pinLockedUntil', 'updatedAt'
+            ])
+            // Action: Regenerate Recovery Key
+            || incoming().diff(existing()).affectedKeys().hasOnly([
+              'recoveryWrappedDekCiphertext', 'recoveryWrappedDekIv',
+              'recoveryKeyHint', 'recoveryKeyHash', 'updatedAt'
+            ])
+          );
+        allow delete: if isOwner(userId) && docId == 'security';
+      }
+
+      // Vault Categories
+      match /categories/{categoryId} {
+        allow get: if isOwner(userId) && isValidId(categoryId);
+        allow list: if isListOwner(userId);
+        allow create: if isOwner(userId)
+          && isValidId(categoryId)
+          && isValidVaultCategory(incoming(), userId, categoryId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasParentUser(userId);
+        allow update: if isOwner(userId)
+          && isValidId(categoryId)
+          && isValidVaultCategory(incoming(), userId, categoryId)
+          && incoming().id == existing().id
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'icon', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(categoryId);
+      }
+
+      // Encrypted Vault Items
+      match /vaultItems/{itemId} {
+        allow get: if isOwner(userId) && isValidId(itemId);
+        allow list: if isListOwner(userId);
+        allow create: if isOwner(userId)
+          && isValidId(itemId)
+          && isValidVaultItem(incoming(), userId, itemId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasParentUser(userId);
+        allow update: if isOwner(userId)
+          && isValidId(itemId)
+          && isValidVaultItem(incoming(), userId, itemId)
+          && incoming().id == existing().id
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            // Action: Full encrypted item edit
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'accountName', 'category', 'accountType', 'websiteUrl', 'favorite', 'folder',
+              'tags', 'logoDataUrl', 'encryptedPayload', 'iv', 'strengthCategory',
+              'strengthScore', 'passwordFingerprint', 'passwordChangedAt', 'lastUsedAt', 'updatedAt'
+            ])
+            // Action: Toggle favorite
+            || incoming().diff(existing()).affectedKeys().hasOnly(['favorite', 'updatedAt'])
+            // Action: Soft delete or restore
+            || incoming().diff(existing()).affectedKeys().hasOnly(['deletedAt', 'updatedAt'])
+            // Action: Touch last used timestamp
+            || incoming().diff(existing()).affectedKeys().hasOnly(['lastUsedAt', 'updatedAt'])
+          );
+        allow delete: if isOwner(userId) && isValidId(itemId);
+      }
+
+      // Security Audit Snapshots
+      match /securityReports/{reportId} {
+        allow get: if isOwner(userId) && isValidId(reportId);
+        allow list: if isListOwner(userId);
+        allow create: if isOwner(userId)
+          && isValidId(reportId)
+          && isValidSecurityReport(incoming(), userId, reportId)
+          && incoming().createdAt == request.time
+          && hasParentUser(userId);
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(reportId);
+      }
+    }
+  }
+}

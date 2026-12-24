@@ -1,0 +1,144 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --font-display: 'Plus Jakarta Sans', system-ui, sans-serif;
+    --font-sans: 'DM Sans', system-ui, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+    --brand-green: #15803d;
+    --brand-green-hover: #166534;
+    --brand-green-soft: #22c55e;
+  }
+
+  html {
+    scroll-behavior: smooth;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: #f4f7f5;
+    color: #111915;
+    user-select: none;
+    -webkit-user-select: none;
+    -moz-user-select: none;
+    -ms-user-select: none;
+    -webkit-touch-callout: none;
+    overflow-x: clip;
+  }
+
+  .dark body {
+    background-color: #0e1411;
+    color: #eef4f0;
+  }
+
+  input,
+  textarea,
+  select {
+    user-select: text;
+    -webkit-user-select: text;
+    -moz-user-select: text;
+    -ms-user-select: text;
+    -webkit-touch-callout: default;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  .font-display {
+    font-family: var(--font-display);
+  }
+
+  .font-mono,
+  code,
+  pre {
+    font-family: var(--font-mono);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@layer utilities {
+  .safe-pb {
+    padding-bottom: max(env(safe-area-inset-bottom, 0px), 0.5rem);
+  }
+
+  .safe-pt {
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+}
+
+@keyframes emerald-drift {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.45;
+  }
+  50% {
+    transform: translate3d(24px, -18px, 0) scale(1.06);
+    opacity: 0.65;
+  }
+}
+
+@keyframes emerald-drift-alt {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.35;
+  }
+  50% {
+    transform: translate3d(-20px, 16px, 0) scale(1.05);
+    opacity: 0.55;
+  }
+}
+
+.animate-emerald-drift {
+  animation: emerald-drift 16s ease-in-out infinite;
+}
+
+.animate-emerald-drift-alt {
+  animation: emerald-drift-alt 20s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-emerald-drift,
+  .animate-emerald-drift-alt {
+    animation: none;
+  }
+}
+
+img,
+svg,
+code,
+pre {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-user-drag: none;
+}
+
+@media print {
+  html,
+  body {
+    background: #0a0f0c !important;
+  }
+  body > * {
+    display: none !important;
+    visibility: hidden !important;
+  }
+  body::before {
+    content: "Tangkapan layar dan cetak halaman tidak diizinkan. © 2026 PT Artha Digital Works. All Rights Reserved.";
+    display: block !important;
+    visibility: visible !important;
+    padding: 4rem 2rem;
+    text-align: center;
+    font-family: system-ui, sans-serif;
+    font-size: 18px;
+    font-weight: 700;
+    color: #fca5a5;
+  }
+}
+
