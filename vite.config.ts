@@ -22,8 +22,8 @@ export default defineConfig(() => {
           theme_color: '#15803D',
           background_color: '#0E1411',
           display: 'standalone',
-          start_url: '/',
-          scope: '/',
+          start_url: '/Privacy-Protector/',
+          scope: '/Privacy-Protector/',
           icons: [
             {
               src: '/pwa-192x192.png',
